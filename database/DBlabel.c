@@ -1672,8 +1672,8 @@ DBFontLabelSetBBox(label)
 
     /* Compute the bounding box, in (rounded) database coordinates */
 
-    rcenter.p_x = (label->lab_rect.r_xtop + label->lab_rect.r_xbot) << 2;
-    rcenter.p_y = (label->lab_rect.r_ytop + label->lab_rect.r_ybot) << 2;
+    rcenter.p_x = ((dlong)label->lab_rect.r_xtop + label->lab_rect.r_xbot) * 4;
+    rcenter.p_y = ((dlong)label->lab_rect.r_ytop + label->lab_rect.r_ybot) * 4;
     label->lab_bbox.r_xbot += rcenter.p_x;
     label->lab_bbox.r_xtop += rcenter.p_x;
     label->lab_bbox.r_ybot += rcenter.p_y;

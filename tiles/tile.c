@@ -72,9 +72,8 @@ Tile *TileStoreFreeList = NULL;
 
 /* The new Tile Allocation scheme (Magic 8.0) */
 
-static void *_block_begin = NULL;
-static void *_current_ptr = NULL;
-static void *_block_end = NULL;
+static Tile *_current_ptr = NULL;
+static Tile *_block_end = NULL;
 
 #endif /* HAVE_SYS_MMAN_H */
 
@@ -672,22 +671,21 @@ TiJoinY(
 #ifdef HAVE_SYS_MMAN_H
 
 /* MMAP the tile store */
-static void *
+static void
 mmapTileStore(void)
 {
     int prot = PROT_READ | PROT_WRITE;
     int flags = MAP_ANON | MAP_PRIVATE;
     size_t map_len = TILE_STORE_BLOCK_SIZE;
 
-    _block_begin = mmap(NULL, map_len, prot, flags, -1, 0);
-    if (_block_begin == MAP_FAILED)
+    ASSERT(map_len >= sizeof(Tile), "mmapTileStore");
+    _current_ptr = mmap(NULL, map_len, prot, flags, -1, 0);
+    if (_current_ptr == MAP_FAILED)
     {
 	TxError("TileStore: Unable to mmap ANON SEGMENT\n");
 	_exit(1);
     }
-    _block_end = (void *) ((char *) _block_begin + map_len);
-    _current_ptr = _block_begin;
-    return _current_ptr;
+    _block_end = _current_ptr + map_len / sizeof(Tile);
 }
 
 static Tile *
@@ -703,32 +701,12 @@ getTileFromTileStore(void)
 	return _return_tile; /* fast path */
     }
 
-    /* Get it from the mmap */
-
-    void *nextp = (char*)_current_ptr + sizeof(Tile);
-    if ((pointertype)nextp > (pointertype)_block_end)
-    {
-        /* this will trigger for initial allocatation on startup, due to:
-         *  0 + sizeof(Tile) > 0
-         *  _current_ptr + sizeof(Tile) > _block_end
-         * so there is no need to explicitly test for that in the allocation path
-         * the comparison is greater-than (instead of greater-than-or-equal-to)
-         * so the last block/byte can be allocated
-         */
-	 mmapTileStore();
-
-	/* _current_ptr will be updated, so recompute nextp */
-	nextp = (char*)_current_ptr + sizeof(Tile);
-	ASSERT((pointertype)nextp <= (pointertype)_block_end, "nextp");
-    }
-
-    void *thisp = _current_ptr;
+    /* Equal at startup (both NULL) and after the last whole tile. */
+    if (_current_ptr == _block_end)
+	mmapTileStore();
 
     /* TODO investigate alignment padding, maybe best to pad Tile for this */
-    /* advance _current_ptr for next time */
-    _current_ptr = nextp;
-
-    return (Tile *)thisp;
+    return _current_ptr++;
 }
 
 Tile *

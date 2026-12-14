@@ -797,8 +797,8 @@ DBWDrawFontLabel(label, window, trans, style)
 
     GeoTransRect(trans, &label->lab_rect, &rootArea);
     WindSurfaceToScreen(window, &rootArea, &labrect);
-    labOrigin.p_x = (rootArea.r_xbot + rootArea.r_xtop) << 2;
-    labOrigin.p_y = (rootArea.r_ybot + rootArea.r_ytop) << 2;
+    labOrigin.p_x = ((dlong)rootArea.r_xbot + rootArea.r_xtop) * 4;
+    labOrigin.p_y = ((dlong)rootArea.r_ybot + rootArea.r_ytop) * 4;
 
     /* This bit of code sets the scale for the "cross" associated with	*/
     /* a label as a logarithmic function of the window scale.  This is	*/
@@ -824,13 +824,13 @@ DBWDrawFontLabel(label, window, trans, style)
 	/* (unclipped) origin from the center of rootArea.	*/
 
 	tmp = labOrigin.p_x + newcorner.p_x;
-	tmp -= (dlong)window->w_surfaceArea.r_xbot << 3;
-	dval = ((dlong)window->w_origin.p_x << 3) + (dlong)(tmp * window->w_scale);
+	tmp -= (dlong)window->w_surfaceArea.r_xbot * 8;
+	dval = (dlong)window->w_origin.p_x * 8 + tmp * window->w_scale;
 	scrncorners[i].p_x = (int)(dval >> (SUBPIXELBITS + 3));
 
 	tmp = labOrigin.p_y + newcorner.p_y;
-	tmp -= (dlong)window->w_surfaceArea.r_ybot << 3;
-	dval = ((dlong)window->w_origin.p_y << 3) + (dlong)(tmp * window->w_scale);
+	tmp -= (dlong)window->w_surfaceArea.r_ybot * 8;
+	dval = (dlong)window->w_origin.p_y * 8 + tmp * window->w_scale;
 	scrncorners[i].p_y = (int)(dval >> (SUBPIXELBITS + 3));
     }
 

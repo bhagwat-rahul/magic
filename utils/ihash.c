@@ -43,6 +43,7 @@
 #define DEREF(ptr,offset) (((char*)ptr)+(offset))
 
 static char rcsid[] = "$Header$";
+#include <limits.h>
 #include <string.h>
 #include <stdio.h>
 #include "utils/magic.h"
@@ -337,14 +338,15 @@ static __inline__ int
 iHash(void *key, int n)
 {
   char *s =  (char *) key;
-  int hash=0;
+  unsigned int hash=0;
   int i;
 
   /* Add up the characters as though this were a number */
   for(i=0;i<n;i++) hash = (hash*10) + (s[i] - '0');
-  if(hash<0) hash = -hash;
+  /* Preserve the old magnitude, folding the unrepresentable INT_MIN to 0. */
+  if(hash > INT_MAX) hash = -hash;
 
-  return hash;
+  return hash & INT_MAX;
 }
 
 /* hash for key fields that are four words long */

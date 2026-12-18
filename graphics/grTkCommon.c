@@ -31,6 +31,9 @@
 #include "graphics/graphicsInt.h"
 #include "dbwind/dbwind.h"
 #include "graphics/grTkCommon.h"
+#ifdef MAC_OSX_TK
+#include "graphics/grTkInt.h"
+#endif
 #include "graphics/glyphs.h"
 
 #include "textio/textio.h"
@@ -87,8 +90,10 @@ grTkLoadFont()
     tkwind = Tk_MainWindow(magicinterp);
     for (i = 0; i < 4; i++)
     {
+#ifndef MAC_OSX_TK
     	s = XGetDefault(grXdpy, "magic", optionnames[i]);
 	if (s) fontnames[i] = s;
+#endif
         if ((grTkFonts[i] = Tk_GetFont(magicinterp,
 			tkwind, fontnames[i])) == NULL)
         {
@@ -188,6 +193,12 @@ grTkDefineCursor(glyphs)
     }
 
     tkwin = Tk_MainWindow(magicinterp);
+#ifdef MAC_OSX_TK
+    /* Aqua does not implement Tk_GetCursorFromData. */
+    for (glyphnum = 0; glyphnum < glyphs->gr_num; glyphnum++)
+        grCursors[glyphnum] = Tk_GetCursor(magicinterp, tkwin, Tk_GetUid("crosshair"));
+    return;
+#endif
 
     /* expand clipping amount for off-screen access on the X */
     GrLock(GR_LOCK_SCREEN, FALSE);
@@ -331,6 +342,49 @@ GrTkWindowName(mw)
  * ----------------------------------------------------------------------------
  */
 
+#ifdef MAC_OSX_TK
+/* The Metal layout texture is itself the backing store. Highlights never
+ * modify it. The window flag says whether the texture can be scrolled. */
+void
+grtkFreeBackingStore(MagWindow *w)
+{
+    w->w_backingStore = NULL;
+}
+
+void
+grtkCreateBackingStore(MagWindow *w)
+{
+    if (w->w_client == DBWclientID && w->w_grdata) w->w_backingStore = (ClientData)w;
+}
+
+bool
+grtkGetBackingStore(MagWindow *w, Rect *area)
+{
+    if (!w->w_backingStore || !w->w_grdata2) return FALSE;
+    (*GrFlushPtr)();
+    grAquaClearHighlights(w, area->r_xbot - 1, grXtransY(w, area->r_ytop) - 1,
+                          area->r_xtop - area->r_xbot + 2, area->r_ytop - area->r_ybot + 2);
+    return TRUE;
+}
+
+bool
+grtkScrollBackingStore(MagWindow *w, Point *shift)
+{
+    Rect *r = &w->w_screenArea;
+    int dx = shift->p_x, dy = -shift->p_y;
+    int x = r->r_xbot + MAX(0, -dx), y = grXtransY(w, r->r_ytop) + MAX(0, -dy);
+    grAquaCopy(w, x, y, r->r_xtop - r->r_xbot - abs(dx), r->r_ytop - r->r_ybot - abs(dy),
+               x + dx, y + dy);
+    return TRUE;
+}
+
+void
+grtkPutBackingStore(MagWindow *w, Rect *area)
+{
+    grAquaClearHighlights(w, area->r_xbot, grXtransY(w, area->r_ytop),
+                          area->r_xtop - area->r_xbot, area->r_ytop - area->r_ybot);
+}
+#else
 void
 grtkFreeBackingStore(MagWindow *window)
 {
@@ -584,6 +638,7 @@ grtkPutBackingStore(MagWindow *w, Rect *area)
     /* TxPrintf("grtkPutBackingStore %d %d %d %d\n",
 		xbot, area->r_ybot, area->r_xtop, area->r_ytop); */
 }
+#endif
 
 /*
  *---------------------------------------------------------
@@ -1397,9 +1452,16 @@ ImgLayerDisplay(clientData, display, drawable, imageX, imageY, width,
 
     if (instancePtr->gc == None) return;
 
+#if defined(MAC_OSX_TK) && TK_MAJOR_VERSION >= 9
+    /* Aqua's XCopyArea clips to the source NSView, which pixmaps lack. */
+    XImage image = grAquaLayerImage(instancePtr->pixmap);
+    XPutImage(display, drawable, instancePtr->gc, &image, imageX, imageY,
+	    drawableX, drawableY, width, height);
+#else
     XCopyArea(display, instancePtr->pixmap, drawable, instancePtr->gc,
 	    imageX, imageY, (unsigned) width, (unsigned) height,
 	    drawableX, drawableY);
+#endif
 }
 
 /*

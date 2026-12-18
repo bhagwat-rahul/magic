@@ -9,6 +9,7 @@
  */
 #include <stdio.h>
 #include <stdlib.h>
+#include <ctype.h>
 #include <string.h>
 #include <unistd.h>
 #include <sys/types.h>
@@ -139,9 +140,13 @@ grtkSetWMandC (mask, c)
     if (oldC == c && oldM == mask) return;
 
     GR_TK_FLUSH_BATCH();
+#ifdef MAC_OSX_TK
+    grAquaSetColor(c);
+#else
     XSetPlaneMask(grXdpy,grGCFill,mask);
     XSetPlaneMask(grXdpy,grGCDraw,mask);
     XSetPlaneMask(grXdpy,grGCText,mask);
+#endif
     XSetForeground(grXdpy,grGCFill,c);
     XSetForeground(grXdpy,grGCDraw,c);
     XSetForeground(grXdpy,grGCText,c);
@@ -162,6 +167,7 @@ grtkSetWMandC (mask, c)
  *---------------------------------------------------------
  */
 
+#ifndef MAC_OSX_TK
 void
 grtkSetLineStyle (style)
     int style;			/* New stipple pattern for lines. */
@@ -326,6 +332,7 @@ grtkSetStipple (stipple)
 	XSetFillStyle(grXdpy, grGCFill, FillStippled);
     }
 }
+#endif
 
 
 /*---------------------------------------------------------
@@ -385,6 +392,17 @@ GrTkInit(dispType)
     grDisplay.depth = Tk_Depth(grCurrent.window);
     grCurrent.windowid = Tk_WindowId(grCurrent.window);
     grXscrn = Tk_ScreenNumber(grCurrent.window);
+#ifdef MAC_OSX_TK
+    if (!grAquaInit()) return FALSE;
+    grVisual = Tk_Visual(grCurrent.window);
+    grXcmap = Tk_Colormap(grCurrent.window);
+    grClass = TrueColor;
+    grDisplay.depth = grDisplay.planeCount = 24;
+    grDisplay.colorCount = grDisplay.realColors = 256;
+    grDisplay.red_mask = 0xff0000;
+    grDisplay.green_mask = 0xff00;
+    grDisplay.blue_mask = 0xff;
+#else
 
     /* The idea here is to first try allocating the required
      * planes out of the default colormap.  This is the kindest,
@@ -630,6 +648,7 @@ GrTkInit(dispType)
 	}
     }
 
+#endif
     /* There is a non-obvious mapping between plane depth and the names */
     /* of the corresponding style and cmap filenames to load for each   */
     /* display type.                                                    */
@@ -680,8 +699,12 @@ GrTkClose ()
 
     if (grXdpy == NULL) return;
 
+#ifdef MAC_OSX_TK
+    grAquaShutdown();
+#else
     XFreeGC(grXdpy, grGCStipple);
     grGCStipple = NULL;
+#endif
 
     /* Free Tk fonts from the font cache */
     grTkFreeFonts();
@@ -747,12 +770,38 @@ MagicEventProc(clientData, xevent)
 
     switch (xevent->type)
     {
+#if defined(MAC_OSX_TK) && defined(TouchpadScrollMask)
+	case TouchpadScroll:
+	    entry = HashLookOnly(&grTkWindowTable, (char *)wind);
+	    mw = entry ? (MagWindow *)HashGetValue(entry) : NULL;
+	    if (mw) grAquaScroll(mw, xevent);
+	    break;
+#endif
+#ifdef MAC_OSX_TK
+	case MouseWheelEvent:
+#endif
 	case ButtonPress:
 	    {
 		XButtonEvent *ButtonEvent = (XButtonEvent *) xevent;
 		int txbutton;
+		unsigned int button = ButtonEvent->button;
 
-		switch (ButtonEvent->button) {
+#ifdef MAC_OSX_TK
+		/* Aqua sends wheel deltas instead of X11 button presses. */
+		if (xevent->type == MouseWheelEvent)
+		{
+		    int delta = (int)KeyPressedEvent->keycode;
+		    if (!delta) break;
+		    button = delta > 0 ? Button4 : Button5;
+		}
+#if TK_MAJOR_VERSION < 9
+		/* Tk 9 already maps right and middle to X11 numbering. */
+		else if (button == Button2) button = Button3;
+		else if (button == Button3) button = Button2;
+#endif
+		else if (button < Button1 || button > Button5) return;
+#endif
+		switch (button) {
 		case Button1:
 		    txbutton = TX_LEFT_BUTTON;
 		    keysym = XK_Pointer_Button1;
@@ -796,8 +845,25 @@ MagicEventProc(clientData, xevent)
 		char inChar[10];
 		Tcl_Channel outChannel = Tcl_GetStdChannel(TCL_STDOUT);
 
+#ifdef MAC_OSX_TK
+		keysym = XkbKeycodeToKeysym(grXdpy, KeyPressedEvent->keycode, 0,
+			(KeyPressedEvent->state & ShiftMask) != 0);
+		if (keysym == NoSymbol) break;
+		/* Only letters fold to ASCII control codes. Keep other
+		 * Control shortcuts and Shift-space distinct for macros. */
+		nbytes = keysym < 128;
+		inChar[0] = nbytes ? keysym : 0;
+		if (nbytes && (KeyPressedEvent->state & ControlMask))
+		{
+		    if (isalpha(inChar[0])) inChar[0] &= 0x1f;
+		    else if (LocRedirect != TX_INPUT_REDIRECTED) nbytes = 0;
+		}
+		else if (keysym == XK_space && (KeyPressedEvent->state & ShiftMask)
+			&& LocRedirect != TX_INPUT_REDIRECTED) nbytes = 0;
+#else
 		nbytes = XLookupString(KeyPressedEvent, inChar, sizeof(inChar),
 			&keysym, NULL);
+#endif
 
 		if (IsModifierKey(keysym)) break;	/* Don't handle modifiers */
 
@@ -805,6 +871,9 @@ MagicEventProc(clientData, xevent)
 		mw = (entry)?(MagWindow *)HashGetValue(entry):0;
 
 keys_and_buttons:
+#ifdef MAC_OSX_TK
+		if (!mw) break;
+#endif
 		grCurrent.window = wind;
 		grCurrent.windowid = Tk_WindowId(wind);
 		grCurrent.mw = mw;
@@ -812,7 +881,11 @@ keys_and_buttons:
 		keymod = (LockMask | ControlMask | ShiftMask)
 				& KeyPressedEvent->state;
 
-#ifdef __APPLE__
+#ifdef MAC_OSX_TK
+		/* Mod3 and Mod4 mark keypad and function keys, including arrows. */
+		if (KeyPressedEvent->state & (Mod1Mask | Mod2Mask))
+		    keymod |= Mod1Mask;
+#elif defined(__APPLE__)
 		if (KeyPressedEvent->state & (Mod1Mask | Mod2Mask |
 				Mod3Mask | Mod4Mask | Mod5Mask))
 		    keymod |= Mod1Mask;
@@ -825,8 +898,15 @@ keys_and_buttons:
 		{
 		    /* No ASCII equivalent */
 		    keywstate = (keymod << 16) | (keysym & 0xffff);
+#ifdef MAC_OSX_TK
+		    /* Aqua supplies no XLookupString byte for these keys.
+		     * Match MacroKey without changing the console keysym. */
+		    if (keysym == XK_Tab || keysym == XK_BackSpace ||
+			    keysym == XK_Return || keysym == XK_Escape || keysym == XK_Delete)
+			keywstate = (keymod << 16) | (keysym & 0x7f);
+#endif
 		}
-		else if (!strncmp(XKeysymToString(keysym), "KP_", 3))
+		else if (IsKeypadKey(keysym))
 		{
 		    /* keypad key (special case---would like to		*/
 		    /* differentiate between shift-KP-# and # itself)	*/
@@ -1138,6 +1218,16 @@ keys_and_buttons:
 
 		entry = HashLookOnly(&grTkWindowTable, (char *)wind);
 		mw = (entry)?(MagWindow *)HashGetValue(entry):0;
+#ifdef MAC_OSX_TK
+		/* The retained canvas moves with the widget, even when only
+		 * an ancestor moved. Tk's expose needs no pixel upload. */
+		if (!mw) break;
+		if (mw->w_grdata2)
+		{
+		    grAquaPosition(mw);
+		    break;
+		}
+#endif
 		grCurrent.window = wind;
 		grCurrent.windowid = Tk_WindowId(wind);
 		grCurrent.mw = mw;
@@ -1171,9 +1261,6 @@ keys_and_buttons:
 
 		entry = HashLookOnly(&grTkWindowTable, (char *)wind);
 		mw = (entry)?(MagWindow *)HashGetValue(entry):0;
-	        grCurrent.window = wind;
-		grCurrent.windowid = Tk_WindowId(wind);
-		grCurrent.mw = mw;
 
 		screenRect.r_xbot = ConfigureEvent->x;
             	screenRect.r_xtop = ConfigureEvent->x + ConfigureEvent->width;
@@ -1181,10 +1268,24 @@ keys_and_buttons:
             	screenRect.r_ybot = grXsToMagic(ConfigureEvent->y+
 					    ConfigureEvent->height);
 
+#ifdef MAC_OSX_TK
+		/* grow updates w_frameArea before Tk sends ConfigureNotify. */
+		if (!mw) break;
+		need_resize = !grAquaCanvasFits(mw, ConfigureEvent->width,
+				ConfigureEvent->height);
+		if (!need_resize && GEO_SAMERECT(screenRect, mw->w_frameArea))
+		    break;
+		if (need_resize) grAquaFree(mw);
+		else grAquaPosition(mw);
+#else
 		need_resize = (screenRect.r_xbot != mw->w_screenArea.r_xbot ||
 			screenRect.r_xtop != mw->w_screenArea.r_xtop ||
 			screenRect.r_ybot != mw->w_screenArea.r_ybot ||
 			screenRect.r_ytop != mw->w_screenArea.r_ytop);
+#endif
+		grCurrent.window = wind;
+		grCurrent.windowid = Tk_WindowId(wind);
+		grCurrent.mw = mw;
 
 		WindReframe(mw, &screenRect, FALSE, FALSE);
 		WindRedisplay(mw);
@@ -1194,6 +1295,12 @@ keys_and_buttons:
 
 	case MapNotify:
 	case UnmapNotify:
+#ifdef MAC_OSX_TK
+	    entry = HashLookOnly(&grTkWindowTable, (char *)wind);
+	    mw = entry ? (MagWindow *)HashGetValue(entry) : NULL;
+	    if (mw) grAquaPosition(mw);
+	    break;
+#endif
 	case DestroyNotify:	/* Do nothing */
             break;
 
@@ -1271,7 +1378,14 @@ x11SetDisplay (dispType, outFileName, mouseFileName)
     GrGetCursorRootPosPtr = grtkGetCursorRootPos;
 
     /* local indirections */
+#ifdef MAC_OSX_TK
+    grBeginHighlightsPtr = grAquaHighlights;
+    grSetSPatternPtr = grAquaSetPatterns;
+    grSetStipplePtr = grAquaSetStipple;
+#else
     grSetSPatternPtr = grtkSetSPattern;
+    grSetStipplePtr = grtkSetStipple;
+#endif
     grPutTextPtr = grtkPutText;
     grFontTextPtr = grtkFontText;
     grDefineCursorPtr = grTkDefineCursor;
@@ -1281,7 +1395,6 @@ x11SetDisplay (dispType, outFileName, mouseFileName)
     grDrawLinePtr = grtkDrawLine;
     grSetWMandCPtr = grtkSetWMandC;
     grFillRectPtr = grtkFillRect;
-    grSetStipplePtr = grtkSetStipple;
     grSetLineStylePtr = grtkSetLineStyle;
     grSetCharSizePtr = grtkSetCharSize;
     grFillPolygonPtr = grtkFillPolygon;
@@ -1353,6 +1466,7 @@ GrTkCreate(w, name)
     WindSeparateRedisplay(w);
 
     sprintf(windowname, ".magic%d", WindowNumber + 1);
+#ifndef MAC_OSX_TK
     if ((windowplace = XGetDefault(grXdpy, "magic", windowname)))
     {
 	XParseGeometry(windowplace,&x,&y,
@@ -1363,6 +1477,7 @@ GrTkCreate(w, name)
 	w->w_frameArea.r_ybot = grXsToMagic(y+height);
 	WindReframe(w,&(w->w_frameArea),FALSE,FALSE);
     }
+#endif
     grAttributes.background_pixel = WhitePixel(grXdpy,grXscrn);
     grAttributes.border_pixel = BlackPixel(grXdpy,grXscrn);
 
@@ -1444,7 +1559,9 @@ GrTkCreate(w, name)
              grGCGlyph = XCreateGC(grXdpy, wind, 0, 0);
         }
 
+#ifndef MAC_OSX_TK
 	XSetPlaneMask(grXdpy, grGCGlyph, AllPlanes);
+#endif
         Tk_DefineCursor(tkwind, grCurrent.cursor);
 	GrTkIconUpdate(w, w->w_caption);
 
@@ -1458,6 +1575,9 @@ GrTkCreate(w, name)
 
 	if (TxTkConsole && !WindowNumber)
 	{
+#ifndef MAC_OSX_TK
+	    /* Aqua has no X colormap to install. Its XQueryTree stub
+	     * does not populate the child list. */
 	    Window parent, rret, *clist;
 	    unsigned int iret;
 
@@ -1475,6 +1595,7 @@ GrTkCreate(w, name)
 	    }
 	    else
 		GrTkInstalledCMap = FALSE;
+#endif
 
 	    Tcl_EvalEx(consoleinterp, "catch repaintconsole", 20, 0);
 	}
@@ -1483,6 +1604,12 @@ GrTkCreate(w, name)
 	/* set up Tk event handler to start processing */
 
 	Tk_CreateEventHandler(tkwind, ExposureMask | StructureNotifyMask
+#ifdef MAC_OSX_TK
+		| MouseWheelMask
+#ifdef TouchpadScrollMask
+		| TouchpadScrollMask
+#endif
+#endif
 		| ButtonPressMask | KeyPressMask | VisibilityChangeMask,
 		(Tk_EventProc *)MagicEventProc, (ClientData) tkwind);
 
@@ -1490,6 +1617,7 @@ GrTkCreate(w, name)
 
 	MakeWindowCommand((name == NULL) ? windowname : name, w);
 
+#ifndef MAC_OSX_TK
 	/*--------------------------------------------------------------*/
 	/* In a PseudoColor visual + GUI wrapper environment, we need	*/
 	/* to make sure that the GUI window (layout's parent) has the	*/
@@ -1527,6 +1655,7 @@ GrTkCreate(w, name)
 	/* visuals, if required 					   */
 
 	if (grClass == 3) XInstallColormap(grXdpy, grXcmap);
+#endif
 
 	return 1;
     }
@@ -1561,6 +1690,10 @@ GrTkDelete(w)
     HashEntry	*entry;
 
     xw = (Tk_Window) w->w_grdata;
+#ifdef MAC_OSX_TK
+    if (grCurrent.mw == w) grCurrent.mw = NULL;
+    grAquaFree(w);
+#endif
     entry = HashLookOnly(&grTkWindowTable, (char *)xw);
     HashSetValue(entry,NULL);
 
@@ -1686,7 +1819,11 @@ GrTkLock(w, flag)
 	else
 	{
 	    grCurrent.window = (Tk_Window) w->w_grdata;
+#ifdef MAC_OSX_TK
+	    grAquaLock(w);
+#else
 	    grCurrent.windowid = Tk_WindowId(grCurrent.window);
+#endif
 	}
     }
 }
@@ -1735,6 +1872,10 @@ GrTkUnlock(w)
 bool
 GrTkEventPending()
 {
+#ifdef MAC_OSX_TK
+   /* Aqua has no X queue to peek at. Tk dispatches through Tcl. */
+   return FALSE;
+#else
    Tk_Window	tkwind = grCurrent.window;
    Window	wind = grCurrent.windowid;
    XEvent	genEvent;
@@ -1747,6 +1888,7 @@ GrTkEventPending()
 		| KeyPressMask, &genEvent);
    if (retval) XPutBackEvent(grXdpy, &genEvent);
    return retval;
+#endif
 }
 
 /*
@@ -1778,6 +1920,15 @@ GrTkIconUpdate(w, text)		/* See Blt code */
 	tkwind = Tk_MainWindow(magicinterp);
         if (tkwind == NULL) return;
     }
+#ifdef MAC_OSX_TK
+    if (text && Tk_IsTopLevel(tkwind))
+    {
+        const char *args[] = {"wm", "title", Tk_PathName(tkwind), text};
+        char *cmd = Tcl_Merge(4, args);
+        Tcl_EvalEx(magicinterp, cmd, -1, TCL_EVAL_GLOBAL);
+        Tcl_Free(cmd);
+    }
+#else
     wind = Tk_WindowId(tkwind);
     if (wind == 0) return;
 
@@ -1799,6 +1950,7 @@ GrTkIconUpdate(w, text)		/* See Blt code */
     if ((brack = strrchr(text,' '))) text = brack+1;
     XSetIconName(grXdpy,wind,text);
     XStoreName(grXdpy,wind,text);
+#endif
 }
 
 /*

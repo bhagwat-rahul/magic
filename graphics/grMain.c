@@ -29,6 +29,8 @@ static char rcsid[] __attribute__ ((unused)) = "$Header: /usr/cvsroot/magic-8.0/
  *			a graphics display.  This device does nothing
  *			when its routines are called.
  *
+ *	AQUA		Native macOS Tk windows with Metal rendering.
+ *
  *	X11		A port to the X11 window system, based on the Stanford
  *	XWIND		X10 driver, mods done at Brown University, an X11 port
  *			done at the University of Washington, and the X10a
@@ -70,7 +72,11 @@ static char rcsid[] __attribute__ ((unused)) = "$Header: /usr/cvsroot/magic-8.0/
 #include "graphics/graphics.h"
 #include "graphics/graphicsInt.h"
 
+#ifdef MAC_OSX_TK
+#define FAVORITE_DISPLAY	"AQUA"
+#else
 #define FAVORITE_DISPLAY	"NULL"	/* Default display type */
+#endif
 
 /* Correction between real-valued coordinate systems and pixel-based
  * coordinate systems, which can disagree by a pixel on the width of
@@ -100,6 +106,9 @@ global unsigned char GrDisplayStatus = DISPLAY_IDLE;
  */
 
 static char *grDisplayTypes[] = {
+#ifdef MAC_OSX_TK
+    "AQUA",
+#endif
 #ifdef	X11
     "XWIND",
     "X11",
@@ -125,6 +134,9 @@ extern bool nullSetDisplay();
 extern bool cairoSetDisplay();
 
 static bool (*(grInitProcs[]))() = {
+#ifdef MAC_OSX_TK
+    x11SetDisplay,
+#endif
 #ifdef	X11
     x11SetDisplay,
     x11SetDisplay,
@@ -180,6 +192,7 @@ bool (*GrGetCursorRootPosPtr)()	= NULL;
 void (*GrEnableTabletPtr)()	= NULL;
 void (*GrDisableTabletPtr)()	= NULL;
 
+void (*grBeginHighlightsPtr)(MagWindow *) = NULL;
 bool (*GrGetBackingStorePtr)() 	  = NULL;
 bool (*GrScrollBackingStorePtr)() = NULL;
 void (*GrPutBackingStorePtr)() 	  = NULL;

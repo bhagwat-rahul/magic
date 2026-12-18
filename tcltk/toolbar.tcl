@@ -143,7 +143,7 @@ proc createLayerFrame {framename layername i} {
 	 # 2nd mouse button paints the layer color.  Key "p" also does paint, esp.
 	 # for users with 2-button mice.  Key "e" erases, as does Shift-Button-2.
 	 bind $child <ButtonPress-1> "$win see $layername"
-	 bind $child <ButtonPress-3> "$win see no $layername"
+	 bind $child <ButtonPress-$::magic::rightButton> "$win see no $layername"
 
 	 # Intercept mousewheel on the layer/button as well
 	 bind $child <Button-4> \
@@ -187,9 +187,9 @@ proc createLayerFrame {framename layername i} {
 	 # 2nd mouse button paints the layer color.  Key "p" also does paint, esp.
 	 # for users with 2-button mice.  Key "e" erases, as does Shift-Button-2.
 	 bind $child <ButtonPress-1> "$win see $layername"
-	 bind $child <ButtonPress-2> "$win paint $layername"
-	 bind $child <Shift-ButtonPress-2> "$win erase $layername"
-	 bind $child <ButtonPress-3> "$win see no $layername"
+	 bind $child <ButtonPress-$::magic::middleButton> "$win paint $layername"
+	 bind $child <Shift-ButtonPress-$::magic::middleButton> "$win erase $layername"
+	 bind $child <ButtonPress-$::magic::rightButton> "$win see no $layername"
 
 	 # Intercept mousewheel on the layer/button as well
 	 bind $child <Button-4> \

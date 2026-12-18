@@ -32,13 +32,17 @@ include ${MAGICDIR}/defs.mak
 
 SRCS    = ${BASE_SRCS} ${GR_SRCS}
 # Note GR_SRCS is from defs.mak
-OBJS    = ${BASE_SRCS:.c=.o} ${GR_SRCS:.c=.o}
+OBJS    = $(patsubst %.m,%.o,${SRCS:.c=.o})
 CFLAGS += ${GR_CFLAGS}
 DFLAGS += ${GR_DFLAGS}
 CLEANS += ${GR_HELPER_PROG} *.o
 LIBS   += ${GR_LIBS}
 
 main: ${GR_HELPER_PROG}
+
+grAqua.o: grAqua.m
+	@test -z "${AUTODEP_FLAGS}" || mkdir -p .deps
+	${CC} ${CFLAGS} ${CPPFLAGS} ${DFLAGS} ${AUTODEP_FLAGS} $(if ${AUTODEP_FLAGS},-MF .deps/grAqua.d) -c $< -o $@
 
 ${GR_HELPER_PROG}: ${GR_HELPER_SRCS}
 	@echo --- building main ${GR_HELPER_PROG}

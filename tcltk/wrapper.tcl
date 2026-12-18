@@ -19,6 +19,15 @@ global Winopts
 
 if {[catch {set tk_version $::tk_version}]} {return}
 
+# Tk 8 Aqua numbers the right button before the middle button.
+if {$tk_version < 9 && [tk windowingsystem] eq "aqua"} {
+   set ::magic::middleButton 3
+   set ::magic::rightButton 2
+} else {
+   set ::magic::middleButton 2
+   set ::magic::rightButton 3
+}
+
 # Simple console commands (like TkCon, but much simpler)
 
 if {[lsearch [namespace children] ::tkshell] < 0} {
@@ -1117,8 +1126,8 @@ proc magic::openwrapper {{cell ""} {framename ""}} {
    button ${layoutframe}.zb -image Glyph(zoom) -borderwidth 1 -command "${winname} zoom 2"
 
    # Add bindings for mouse buttons 2 and 3 to the zoom button
-   bind ${layoutframe}.zb <Button-3> "${winname} zoom 0.5"
-   bind ${layoutframe}.zb <Button-2> "${winname} view"
+   bind ${layoutframe}.zb <Button-$::magic::rightButton> "${winname} zoom 0.5"
+   bind ${layoutframe}.zb <Button-$::magic::middleButton> "${winname} view"
 
    frame ${layoutframe}.titlebar
    label ${layoutframe}.titlebar.caption -text "Loaded: none Editing: none Tool: box" \
@@ -1203,6 +1212,10 @@ proc magic::openwrapper {{cell ""} {framename ""}} {
    grid columnconfigure ${layoutframe}.titlebar 2 -weight 1
 
    bind $winname <Enter> "focus %W ; set Opts(focus) $framename"
+   if {[tk windowingsystem] eq "aqua"} {
+      # Magic handles Tab as Control-I. Don't also traverse to a toolbar widget.
+      bind $winname <Tab> {break}
+   }
 
    # Note: Tk binding bypasses the event proc, so it is important to
    # set the current point;  otherwise, the cursor will report the

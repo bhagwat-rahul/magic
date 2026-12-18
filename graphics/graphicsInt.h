@@ -44,6 +44,7 @@ extern void (*grSetStipplePtr)();
 extern void (*grSetLineStylePtr)();
 extern void (*grSetCharSizePtr)();
 extern void (*grFillPolygonPtr)();
+extern void (*grBeginHighlightsPtr)(MagWindow *);
 
 extern char *grFgets();
 extern void grSimpleLock(), grSimpleUnlock();

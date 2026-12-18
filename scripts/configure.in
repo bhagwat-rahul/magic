@@ -497,13 +497,18 @@ fi
 
 dnl Check for X enabled/disabled
 
+AC_ARG_WITH(aqua, [  --with-aqua             Use native macOS Tk (experimental)])
+if test "x$with_aqua" = xyes; then
+  with_x=no
+  AC_DEFINE(MAC_OSX_TK, 1, [Use Tk Aqua])
+fi
+
 AC_PATH_XTRA
 
 if test "x$no_x" = "x"; then
   usingX11=1
 else
-  echo Unable to find X11 or X11 disabled---compiling without graphics.
-  echo Graphics options will be NULL only!
+  echo X11 unavailable or disabled.
   if test $usingOGL ; then
     echo "Cannot use OpenGL/GLX without X11, disabling."
     usingOGL=
@@ -1485,6 +1490,14 @@ dnl Handle graphics based on the setting of "usingTcl", "usingX11",
 dnl and "usingOGL"
 dnl ----------------------------------------------------------------
 
+if test "x$with_aqua" = xyes; then
+  case "$usingTk:$TK_DEFS" in
+    1:*MAC_OSX_TK*) ;;
+    *) AC_MSG_ERROR([Aqua requires native macOS Tk; check --with-tk]) ;;
+  esac
+  gr_libs="$gr_libs $TK_LIB_SPEC -framework CoreGraphics -framework AppKit -framework QuartzCore -framework Metal"
+  gr_srcs="$gr_srcs \${TK_SRCS} grAqua.m"
+fi
 if test $usingTcl ; then
   if test $usingX11 ; then
      gr_dflags="$gr_dflags -DX11 -DXLIB"
@@ -2189,10 +2202,12 @@ echo
 ${ECHO_N} "X11:          "
 if test $usingX11 ; then
    echo "yes"
+elif test "x$with_aqua" = xyes; then
+   echo "no (using Tk Aqua)"
 else
    echo "no"
    echo
-   echo "  Magic requires X11 for all graphics operations.  Without it,"
+   echo "  Without X11 or Tk Aqua,"
    echo "  magic can only be run in batch mode using option '-dnull'."
    echo "  Generally, not finding X11 means that paths to header files"
    echo "  and/or libraries are missing or in an unexpected place.  Try"
@@ -2222,6 +2237,8 @@ if test $usingOGL ; then
    else
       echo "no"
    fi
+elif test "x$with_aqua" = xyes; then
+   echo "no"
 else
    echo "no"
    echo
@@ -2242,6 +2259,8 @@ fi
 ${ECHO_N} "Cairo:        "
 if test $usingCairo ; then
    echo "yes"
+elif test "x$with_aqua" = xyes; then
+   echo "no"
 else
    echo "no"
    echo

@@ -369,6 +369,7 @@ DBWHLRedrawWind(window, clientData)
 
     GrLock(window, TRUE);
     crec = (DBWclientRec *) window->w_clientData;
+    if (grBeginHighlightsPtr) (*grBeginHighlightsPtr)(window);
 
     /* First erase, then redraw: */
 

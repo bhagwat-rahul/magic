@@ -160,10 +160,12 @@ GrTkSetCMap()
 	    colors[i].blue = (unsigned short)(blue << 8);
 	    colors[i].flags = DoRed | DoGreen | DoBlue;
 	}
+#ifndef MAC_OSX_TK
 	if (grDisplay.planeCount <= 8)
 	{
 	    XStoreColors(grXdpy, grXcmap, colors, grDisplay.realColors);
 	}
+#endif
     }
     else
     {
@@ -174,6 +176,7 @@ GrTkSetCMap()
     }
 }
 
+#ifndef MAC_OSX_TK
 XSegment grtkLines[TK_BATCH_SIZE];
 int grtkNbLines=0;
 XRectangle grtkRects[TK_BATCH_SIZE];
@@ -304,4 +307,4 @@ grtkFillPolygon(tp, np)
     XFillPolygon(grXdpy, grCurrent.windowid, grGCFill, xp, np,
 		Convex, CoordModeOrigin);
 }
-
+#endif

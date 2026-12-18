@@ -54,6 +54,9 @@ GrTkDrawGlyph (gl, p)
     bBox.r_ll = *p;
     bBox.r_xtop = p->p_x + gl->gr_xsize - 1;
     bBox.r_ytop = p->p_y + gl->gr_ysize - 1;
+#ifdef MAC_OSX_TK
+    grAquaDamage(p->p_x, grMagicToX(bBox.r_ytop), gl->gr_xsize, gl->gr_ysize);
+#endif
 
     anyObscure = FALSE;
     for (ob = grCurObscure; ob != NULL; ob = ob->r_next) {
@@ -62,8 +65,10 @@ GrTkDrawGlyph (gl, p)
 	    break;
 	}
     }
+#ifndef MAC_OSX_TK
     if(grDisplay.depth <= 8) {
       XSetPlaneMask(grXdpy, grGCGlyph, grPlanes[127]); }
+#endif
 
     XSetFillStyle(grXdpy, grGCGlyph, FillSolid);
     if ((!anyObscure) && (GEO_SURROUND(&grCurClip, &bBox)) ) {

@@ -65,8 +65,10 @@ grtkDrawGrid (prect, outline, clip)
     int xsize, ysize;
     int x, y;
     int xstart, ystart;
+#ifndef MAC_OSX_TK
     XSegment seg[GR_NUM_GRIDS];
     int snum, low, hi, shifted;
+#endif
 
     xsize = prect->r_xtop - prect->r_xbot;
     ysize = prect->r_ytop - prect->r_ybot;
@@ -80,6 +82,12 @@ grtkDrawGrid (prect, outline, clip)
 
     grtkSetLineStyle(outline);
 
+#ifdef MAC_OSX_TK
+    for (x = xstart; x < (clip->r_xtop + 1) << SUBPIXELBITS; x += xsize)
+        grtkDrawLine(x >> SUBPIXELBITS, clip->r_ybot, x >> SUBPIXELBITS, clip->r_ytop);
+    for (y = ystart; y < (clip->r_ytop + 1) << SUBPIXELBITS; y += ysize)
+        grtkDrawLine(clip->r_xbot, y >> SUBPIXELBITS, clip->r_xtop, y >> SUBPIXELBITS);
+#else
     snum = 0;
     low = grMagicToX(clip->r_ybot);
     hi = grMagicToX(clip->r_ytop);
@@ -117,6 +125,7 @@ grtkDrawGrid (prect, outline, clip)
 	snum++;
     }
     XDrawSegments(grXdpy, grCurrent.windowid, grGCDraw, seg, snum);
+#endif
     return TRUE;
 }
 
@@ -237,6 +246,9 @@ GrTkReadPixel (w, x, y)
     MagWindow *w;
     int x,y;		/* the location of a pixel in screen coords */
 {
+#ifdef MAC_OSX_TK
+    return grAquaReadPixel(w, x, w->w_allArea.r_ytop - y);
+#else
     XImage *image;
     unsigned long value;
     XWindowAttributes	att;
@@ -247,6 +259,7 @@ GrTkReadPixel (w, x, y)
 		      ~0, ZPixmap);
     value = XGetPixel(image, 0, 0);
     return (value & ((1 << grDisplay.depth) - 1));
+#endif
 }
 
 
@@ -271,6 +284,15 @@ GrTkBitBlt(r, p)
 {
     Window wind = grCurrent.windowid;
 
+#ifdef MAC_OSX_TK
+    if (grCurrent.window && grCurrent.mw)
+    {
+        grAquaCopy(grCurrent.mw, r->r_xbot, grMagicToX(r->r_ytop),
+                r->r_xtop - r->r_xbot + 1, r->r_ytop - r->r_ybot + 1,
+                p->p_x, grMagicToX(p->p_y));
+        return;
+    }
+#endif
     XCopyArea(grXdpy, wind, wind, grGCCopy,
 	      r->r_xbot, grMagicToX(r->r_ytop),
 	      r->r_xtop - r->r_xbot + 1, r->r_ytop - r->r_ybot + 1,
@@ -315,6 +337,7 @@ grtkRectConvert(mr, xr)
  *---------------------------------------------------------
  */
 
+#ifndef MAC_OSX_TK
 void
 grtkFontText(text, font, size, rotate, pos, clip, obscure)
     char *text;
@@ -457,6 +480,7 @@ grtkFontText(text, font, size, rotate, pos, clip, obscure)
         XFreePixmap(grXdpy, pxm);
     }
 }
+#endif
 
 /*
  *---------------------------------------------------------
@@ -523,6 +547,9 @@ grtkPutText (text, pos, clip, obscure)
 	grtkRectConvert(&overlap, &xr);
 	XSetClipRectangles(grXdpy, grGCText, 0, 0, &xr, 1, Unsorted);
 
+#ifdef MAC_OSX_TK
+	grAquaDamage(xr.x, xr.y, xr.width, xr.height);
+#endif
 	XSetFont(grXdpy, grGCText, Tk_FontId(grCurrent.font));
 	Tk_DrawChars(grXdpy, grCurrent.windowid, grGCText,
 		    grCurrent.font, text, strlen(text),

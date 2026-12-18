@@ -67,21 +67,44 @@ extern void GrTkEnableTablet();
 extern void GrTkDisableTablet();
 extern void GrTkSetCMap();
 extern void grtkPutText();
-extern void grtkFontText();
+extern void grtkFontText(char *, int, int, int, Point *, Rect *, LinkedRect *);
 extern void GrTkSetCursor();
 extern int  GrTkTextSize();
 extern void GrTkDrawGlyph();
 extern void GrTkBitBlt();
 extern void NullBitBlt();
 extern int  GrTkReadPixel();
-extern void grtkDrawLine();
-extern void grtkSetLineStyle();
+extern void grtkDrawLine(int, int, int, int);
+extern void grtkSetLineStyle(int);
 extern void grtkSetCharSize();
 extern void grtkSetWMandC();
-extern void grtkFillRect();
+extern void grtkFillRect(Rect *);
 extern void grtkRectConvert();
-extern void grtkFillPolygon();
+extern void grtkFillPolygon(Point *, int);
 
+#ifdef MAC_OSX_TK
+#define GR_TK_FLUSH_BATCH() ((void)0)
+extern bool grAquaInit(void);
+extern void grAquaShutdown(void);
+extern int grAquaReadPixel(MagWindow *, int, int);
+extern void grAquaCopy(MagWindow *, int, int, int, int, int, int);
+#ifdef TouchpadScrollMask
+extern void grAquaScroll(MagWindow *, XEvent *);
+#endif
+#if TK_MAJOR_VERSION >= 9
+extern XImage grAquaLayerImage(Pixmap);
+#endif
+extern void grAquaHighlights(MagWindow *);
+extern bool grAquaCanvasFits(MagWindow *, int, int);
+extern void grAquaPosition(MagWindow *);
+extern void grAquaDamage(int, int, int, int);
+extern void grAquaClearHighlights(MagWindow *, int, int, int, int);
+extern void grAquaLock(MagWindow *);
+extern void grAquaFree(MagWindow *);
+extern void grAquaSetPatterns(int **, int);
+extern void grAquaSetStipple(int);
+extern void grAquaSetColor(int);
+#else
 extern void grtkDrawLines();
 extern XSegment grtkLines[];
 extern int grtkNbLines;
@@ -92,5 +115,6 @@ extern int grtkNbRects;
 #define GR_TK_FLUSH_LINES() {if (grtkNbLines>0) {grtkDrawLines(grtkLines, grtkNbLines); grtkNbLines=0;}}
 #define GR_TK_FLUSH_RECTS() {if (grtkNbRects>0) {grtkFillRects(grtkRects, grtkNbRects); grtkNbRects=0;}}
 #define	GR_TK_FLUSH_BATCH() {GR_TK_FLUSH_LINES(); GR_TK_FLUSH_RECTS();}
+#endif
 
 #endif /* _MAGIC__GRAPHICS__GRTKINT_H */

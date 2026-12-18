@@ -87,6 +87,12 @@ grtkGetCursorPos (mw, p)
     XQueryPointer(grXdpy, Tk_WindowId((Tk_Window)mw->w_grdata),
 		  &win1, &win2, &x1, &y1,
 		  &x, &y, &buttons);
+#ifdef MAC_OSX_TK
+    /* Aqua returns coordinates relative to the NSWindow, not the widget. */
+    Tk_GetRootCoords((Tk_Window)mw->w_grdata, &x, &y);
+    x = x1 - x;
+    y = y1 - y;
+#endif
     p->p_x = x;
     p->p_y = grXtransY(mw, y);
 

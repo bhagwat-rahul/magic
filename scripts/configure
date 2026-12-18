@@ -770,6 +770,7 @@ enable_assertions
 enable_debug
 enable_compression
 enable_magic_builddate
+with_aqua
 with_x
 with_distdir
 with_interpreter
@@ -1457,6 +1458,7 @@ Optional Packages:
   --with-PACKAGE[=ARG]    use PACKAGE [ARG=yes]
   --without-PACKAGE       do not use PACKAGE (same as --with-PACKAGE=no)
   --with-gnu-ld           assume the C compiler uses GNU ld [default=no]
+  --with-aqua             Use native macOS Tk (experimental)
   --with-x                use the X Window System
   --with-distdir=DIR	  install into location DIR for distribution
   --with-interpreter=arg  enable interpreter (tcl, scheme, or no)
@@ -6662,6 +6664,10 @@ else
    usingPython3=1
 fi
 
+if test "x$with_aqua" = xyes; then
+  with_x=no
+  $as_echo "#define MAC_OSX_TK 1" >>confdefs.h
+fi
 
 { $as_echo "$as_me:${as_lineno-$LINENO}: checking for X" >&5
 $as_echo_n "checking for X... " >&6; }
@@ -7350,8 +7356,7 @@ fi
 if test "x$no_x" = "x"; then
   usingX11=1
 else
-  echo Unable to find X11 or X11 disabled---compiling without graphics.
-  echo Graphics options will be NULL only!
+  echo X11 unavailable or disabled.
   if test $usingOGL ; then
     echo "Cannot use OpenGL/GLX without X11, disabling."
     usingOGL=
@@ -8869,6 +8874,14 @@ else
 fi
 
 
+if test "x$with_aqua" = xyes; then
+  case "$usingTk:$TK_DEFS" in
+    1:*MAC_OSX_TK*) ;;
+    *) as_fn_error $? "Aqua requires native macOS Tk; check --with-tk" "$LINENO" 5 ;;
+  esac
+  gr_libs="$gr_libs $TK_LIB_SPEC -framework CoreGraphics -framework AppKit -framework QuartzCore -framework Metal"
+  gr_srcs="$gr_srcs \${TK_SRCS} grAqua.m"
+fi
 if test $usingTcl ; then
   if test $usingX11 ; then
      gr_dflags="$gr_dflags -DX11 -DXLIB"
@@ -10892,10 +10905,12 @@ echo
 ${ECHO_N} "X11:          "
 if test $usingX11 ; then
    echo "yes"
+elif test "x$with_aqua" = xyes; then
+   echo "no (using Tk Aqua)"
 else
    echo "no"
    echo
-   echo "  Magic requires X11 for all graphics operations.  Without it,"
+   echo "  Without X11 or Tk Aqua,"
    echo "  magic can only be run in batch mode using option '-dnull'."
    echo "  Generally, not finding X11 means that paths to header files"
    echo "  and/or libraries are missing or in an unexpected place.  Try"
@@ -10925,6 +10940,8 @@ if test $usingOGL ; then
    else
       echo "no"
    fi
+elif test "x$with_aqua" = xyes; then
+   echo "no"
 else
    echo "no"
    echo
@@ -10945,6 +10962,8 @@ fi
 ${ECHO_N} "Cairo:        "
 if test $usingCairo ; then
    echo "yes"
+elif test "x$with_aqua" = xyes; then
+   echo "no"
 else
    echo "no"
    echo

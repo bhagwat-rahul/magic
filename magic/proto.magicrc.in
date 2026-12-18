@@ -35,7 +35,7 @@ macro G "grid 2"
 # I key
 macro i "select cell"
 macro I "select more cell"
-#ifdef XLIB
+#if XLIB || MAC_OSX_TK
 macro Control_XK_i "select less cell"
 #endif
 # L key
@@ -63,9 +63,9 @@ imacro p "paint "
 imacro p "paint "
 #endif  /* (MAGIC_WRAPPER) */
 # Q key
-#ifdef XLIB
+#if XLIB || MAC_OSX_TK
 macro Control_Shift_XK_q "quit"
-#endif /* (XLIB) */
+#endif
 # R key
 macro r "clockwise"
 macro R "clockwise 270"
@@ -74,9 +74,9 @@ macro ^R "clockwise 180"
 macro s "select"
 macro S "select more"
 macro ^S "select less"
-#ifdef XLIB
+#if XLIB || MAC_OSX_TK
 macro Control_Shift_XK_s "undo ; select"
-#endif /* (XLIB) */
+#endif
 # U key
 macro u "undo"
 macro U "redo"
@@ -94,9 +94,9 @@ macro ^X "expand toggle"
 macro z "zoom .5"
 macro Z "zoom 2"
 macro ^Z "findbox zoom"
-#ifdef XLIB
+#if XLIB || MAC_OSX_TK
 macro Control_Shift_XK_z "center"
-#endif /* (XLIB) */
+#endif
 # Question mark
 macro ? "drc why"
 #ifndef USE_READLINE
@@ -114,10 +114,10 @@ macro " " "tool"
 # Colon and semicolon (interactive command)
 imacro XK_colon ":"
 imacro XK_semicolon ":"
-#ifdef XLIB
+#if XLIB || MAC_OSX_TK
 macro Shift_XK_space "tool box"
 macro Control_XK_space "tool wiring"
-# Arrow keys (X11 versions only)
+# Arrow keys
 macro XK_Left "scroll l .1 w"
 macro Shift_XK_Left "scroll l 1 w"
 macro Control_XK_Left "box grow w 1i"
@@ -134,7 +134,7 @@ macro XK_Down "scroll d .1 w"
 macro Shift_XK_Down "scroll d 1 w"
 macro Control_XK_Down "box grow s 1i"
 macro Control_Shift_XK_Down "box shrink n 1i"
-# Keypad keys (X11 versions only)
+# Keypad keys
 # Functions duplicated for use both with Num_Lock ON and OFF
 macro XK_KP_Delete "box size 0 0"
 macro XK_KP_Insert "box size 4l 4l"
@@ -182,7 +182,7 @@ macro Shift_XK_Pointer_Button4 "scroll l .05 w"
 macro Shift_XK_Pointer_Button5 "scroll r .05 w"
 macro Control_XK_Pointer_Button4 "zoom 1.6"
 macro Control_XK_Pointer_Button5 "zoom 0.625"
-# Quick macro function keys for scmos tech (X11 versions only)
+# Quick macro function keys for scmos tech
 macro XK_F1  "paint ndiff"
 macro XK_F2  "paint pdiff"
 macro XK_F3  "paint poly"
@@ -195,7 +195,7 @@ macro XK_F9  "paint ndc"
 macro XK_F10 "paint pdc"
 macro XK_F11 "paint pc"
 macro XK_F12 "paint via"
-#endif	/* (XLIB) */
+#endif
 #else	/* USE_NEW_MACROS */
 ###############################################################################
 #  Default .magicrc macro file (original)

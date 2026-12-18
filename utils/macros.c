@@ -25,10 +25,15 @@ static char rcsid[] __attribute__ ((unused)) = "$Header: /usr/cvsroot/magic-8.0/
 #include <strings.h>
 #include <signal.h>
 #include <ctype.h>
-#ifdef XLIB
+#if defined(XLIB) || defined(MAC_OSX_TK)
 #include <X11/X.h>
 #include <X11/Xlib.h>
 #include <X11/keysym.h>
+#endif
+#ifdef MAC_OSX_TK
+/* Aqua stubs out the Xlib lookups. Tk exports its own in tkIntDecls.h. */
+extern KeySym TkStringToKeysym(const char *);
+extern const char *TkKeysymToString(KeySym);
 #endif
 
 #include "utils/magic.h"
@@ -517,16 +522,36 @@ MacroName(xc)
     char *vis;
     static char hex[17] = "0123456789ABCDEF";
 
-#ifdef XLIB
-    char *str;
+#if defined(XLIB) || defined(MAC_OSX_TK)
+    const char *str;
     extern Display *grXdpy;
     KeySym ks = xc & 0xffff;
     int kmod = xc >> 16;
 
     str = NULL;
     if (grXdpy != NULL) {
+#ifdef MAC_OSX_TK
+	/* Magic stores control keys as ASCII. Keep symbolic punctuation
+	 * names: Tk 9.1 returns literals like '>' that end a binding. */
+	switch (ks)
+	{
+	    case '\b': str = "BackSpace"; break;
+	    case '\t': str = "Tab"; break;
+	    case '\r': str = "Return"; break;
+	    case 27: str = "Escape"; break;
+	    case 127: str = "Delete"; break;
+#define KEYNAME(name) case XK_ ## name: str = #name; break
+	    KEYNAME(colon); KEYNAME(semicolon); KEYNAME(period); KEYNAME(minus);
+	    KEYNAME(equal); KEYNAME(plus); KEYNAME(greater); KEYNAME(less);
+	    KEYNAME(comma); KEYNAME(slash); KEYNAME(backslash); KEYNAME(exclam);
+	    KEYNAME(question); KEYNAME(bracketleft); KEYNAME(bracketright);
+#undef KEYNAME
+	    default: str = TkKeysymToString(ks); break;
+	}
+#else
         ks = xc & 0xffff;
 	if (ks != NoSymbol) str = XKeysymToString(ks);
+#endif
     }
     if (str != NULL)
     {
@@ -568,7 +593,7 @@ MacroName(xc)
 	vis = (char *) mallocMagic( sizeof(char) * 8 );
 	vis[0] = '0';
 	vis[1] = 'x';
-#ifdef XLIB
+#if defined(XLIB) || defined(MAC_OSX_TK)
 	vis[2] = hex[ (kmod & 0xf)];
 #else
 	vis[2] = '0';
@@ -604,7 +629,7 @@ MacroKey(str, verbose)
 {
     static int warn = 1;
 
-#ifdef XLIB
+#if defined(XLIB) || defined(MAC_OSX_TK)
     int kc;
     char *vis;
     extern Display *grXdpy;
@@ -663,6 +688,9 @@ MacroKey(str, verbose)
 	    else break;
 	}
 	if (!strncmp(vis, "XK_", 3)) vis += 3;
+#ifdef MAC_OSX_TK
+	if (!*vis) return 0;
+#endif
 
 	/* We're converting all ASCII back into X Keycodes 	*/
 	/* The original macro (.magicrc) file format allows	*/
@@ -680,6 +708,12 @@ MacroKey(str, verbose)
 	    /* unless other modifiers are present. Always make	*/
 	    /* characters with Control and Shift uppercase.	*/
 
+#ifdef MAC_OSX_TK
+	    /* Match Aqua's event encoding for Control-digits and punctuation. */
+	    if ((kmod & ControlMask) && !isalpha((unsigned char)tc))
+		kc = (unsigned char)tc;
+	    else
+#endif
 	    if (kmod & (ControlMask | ShiftMask))
 	    {
 		tc = toupper(tc);
@@ -716,9 +750,19 @@ MacroKey(str, verbose)
 		strcat(pointerStr, vis);
 		vis = pointerStr;
 	    }
+#ifdef MAC_OSX_TK
+	    ks = TkStringToKeysym(vis);
+	    if (ks == XK_Tab || ks == XK_BackSpace || ks == XK_Return ||
+		    ks == XK_Escape || ks == XK_Delete) ks &= 0x7f;
+	    if (ks > 0xffff) ks = NoSymbol;
+#else
 	    ks = XStringToKeysym(vis);
+#endif
 	    kc = (ks != NoSymbol) ? ks & 0xffff : 0;
 	    if (pointerStr != NULL) freeMagic(pointerStr);
+#ifdef MAC_OSX_TK
+	    if (!kc) return 0;
+#endif
 	}
 	return (kc | (kmod << 16));
     }
@@ -764,7 +808,7 @@ TranslateChar(key)
 {
     int rval = key;
 
-#ifdef XLIB
+#if defined(XLIB) || defined(MAC_OSX_TK)
     switch (key)
     {
 	case XK_Left:
